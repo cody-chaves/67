@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How close am I to 67?</title>
+<style>
+  :root{
+    --bg:#0d1b2a;
+    --bg2:#10263b;
+    --fg:#eaf2fb;
+    --muted:#7d93ab;
+    --accent:#4cc4ff;
+    --ring:#1d3850;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    background:radial-gradient(120% 120% at 50% 0%,var(--bg2),var(--bg));
+    color:var(--fg);
+    min-height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:32px 24px;
+    text-align:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1{
+    font-size:18px;
+    font-weight:500;
+    letter-spacing:.5px;
+    color:var(--muted);
+    margin-bottom:40px;
+  }
+
+  /* loading */
+  #loading{display:flex;flex-direction:column;align-items:center;gap:18px}
+  .tagline{font-size:34px;font-weight:600;letter-spacing:2px}
+  .dot{opacity:.35}
+  .spinner{
+    width:26px;height:26px;border-radius:50%;
+    border:2px solid var(--ring);border-top-color:var(--accent);
+    animation:spin 1s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* compass */
+  #result{display:none;flex-direction:column;align-items:center;gap:34px}
+  .compass{
+    position:relative;width:230px;height:230px;border-radius:50%;
+    background:radial-gradient(circle at 50% 40%,#15314a,#0c1e30);
+    border:1px solid var(--ring);
+    box-shadow:0 0 0 8px rgba(76,196,255,.04),inset 0 0 40px rgba(0,0,0,.4);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .tick{position:absolute;font-size:11px;color:var(--muted);letter-spacing:1px}
+  .tick.n{top:12px;left:50%;transform:translateX(-50%)}
+  .tick.s{bottom:12px;left:50%;transform:translateX(-50%)}
+  .tick.e{right:14px;top:50%;transform:translateY(-50%)}
+  .tick.w{left:14px;top:50%;transform:translateY(-50%)}
+  .arrow{
+    width:0;height:0;
+    border-left:16px solid transparent;
+    border-right:16px solid transparent;
+    border-bottom:92px solid var(--accent);
+    transform-origin:50% 100%;
+    transition:transform .4s cubic-bezier(.2,.8,.2,1);
+    filter:drop-shadow(0 0 10px rgba(76,196,255,.5));
+    position:absolute;bottom:50%;
+  }
+  .hub{width:14px;height:14px;border-radius:50%;background:var(--fg);position:absolute;
+    box-shadow:0 0 8px rgba(255,255,255,.4)}
+
+  .distance{font-size:52px;font-weight:700;line-height:1}
+  .distance span{font-size:22px;font-weight:500;color:var(--muted);margin-left:4px}
+  .bearing{font-size:14px;color:var(--muted);margin-top:10px;letter-spacing:1px}
+
+  #error{display:none;color:var(--muted);font-size:15px;max-width:300px;line-height:1.5}
+  .foot{position:fixed;bottom:18px;font-size:11px;color:var(--ring);letter-spacing:1px}
+  .unit{cursor:pointer;color:var(--accent);font-size:13px;opacity:.8}
+  .unit:hover{opacity:1}
+</style>
+</head>
+<body>
+  <h1>How close am I to 67?</h1>
+
+  <div id="loading">
+    <div class="tagline">Six<span class="dot">.</span> seven<span class="dot">.</span></div>
+    <div class="spinner"></div>
+  </div>
+
+  <div id="result">
+    <div class="compass">
+      <span class="tick n">N</span><span class="tick s">S</span>
+      <span class="tick e">E</span><span class="tick w">W</span>
+      <div class="arrow" id="arrow"></div>
+      <div class="hub"></div>
+    </div>
+    <div>
+      <div class="distance"><span id="dist">0</span><span id="unit">mi</span></div>
+      <div class="bearing" id="bearing"></div>
+      <div class="unit" id="toggle" onclick="toggleUnit()">switch units</div>
+    </div>
+  </div>
+
+  <div id="error"></div>
+
+  <div class="foot">PIER 67 &middot; SEATTLE</div>
+
+<script>
+  // Six Seven Restaurant, The Edgewater, Pier 67, 2411 Alaskan Way, Seattle
+  const TARGET = { lat: 47.612728, lon: -122.351444 };
+
+  let useMiles = true;
+  let lastDistanceKm = 0;
+  let lastBearing = 0;
+
+  function toRad(d){return d*Math.PI/180}
+  function toDeg(r){return r*180/Math.PI}
+
+  function haversineKm(a, b){
+    const R = 6371;
+    const dLat = toRad(b.lat - a.lat);
+    const dLon = toRad(b.lon - a.lon);
+    const lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+    const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function bearing(a, b){
+    const lat1 = toRad(a.lat), lat2 = toRad(b.lat);
+    const dLon = toRad(b.lon - a.lon);
+    const y = Math.sin(dLon) * Math.cos(lat2);
+    const x = Math.cos(lat1)*Math.sin(lat2) - Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  const compass = ["N","NE","E","SE","S","SW","W","NW"];
+  function compassPoint(deg){ return compass[Math.round(deg/45)%8]; }
+
+  function render(){
+    let d, unit;
+    if(useMiles){ d = lastDistanceKm * 0.621371; unit = "mi"; }
+    else { d = lastDistanceKm; unit = "km"; }
+    document.getElementById("dist").textContent = d < 10 ? d.toFixed(1) : Math.round(d);
+    document.getElementById("unit").textContent = unit;
+    document.getElementById("bearing").textContent =
+      Math.round(lastBearing) + "° · " + compassPoint(lastBearing);
+    document.getElementById("arrow").style.transform = "rotate(" + lastBearing + "deg)";
+  }
+
+  function toggleUnit(){ useMiles = !useMiles; render(); }
+
+  function showResult(){
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("result").style.display = "flex";
+    render();
+  }
+
+  function showError(msg){
+    document.getElementById("loading").style.display = "none";
+    const e = document.getElementById("error");
+    e.style.display = "block";
+    e.textContent = msg;
+  }
+
+  function locate(){
+    if(!navigator.geolocation){
+      showError("Location isn't supported on this device.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        lastDistanceKm = haversineKm(me, TARGET);
+        lastBearing = bearing(me, TARGET);
+        showResult();
+      },
+      err => {
+        showError("Couldn't get your location. Allow location access and reload.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  // small minimum on the loading tagline so it reads
+  setTimeout(locate, 1100);
+</script>
+</body>
+</html>
